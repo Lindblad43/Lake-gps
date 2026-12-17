@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Lake Structure</title>
+<meta name="theme-color" content="#10324a">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.png">
+<style>
+:root{--ink:#0c2433;--navy:#10324a;--panel:#fff;--me:#e0116a;--mut:#4a6170;--line:#c9d5dc}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;font:16px/1.35 system-ui,Roboto,sans-serif;color:var(--ink);background:#e9e4d4}
+button,select,input{font:inherit;color:inherit}
+button{min-height:48px;border:0;border-radius:10px;padding:0 14px;font-weight:600;background:#e6edf1;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--me);outline-offset:2px}
+header{background:var(--navy);color:#fff;display:flex;gap:8px;align-items:center;padding:8px 12px}
+header button{color:var(--ink)}
+header select{flex:1;min-height:48px;background:#fff;color:var(--ink);border:0;border-radius:10px;padding:0 12px;font-weight:700;font-size:18px}
+#map{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.zoom{position:absolute;right:12px;bottom:10px;display:flex;gap:8px}
+.zoom button,.lay button{background:#fff;box-shadow:0 1px 4px #0005}
+.zoom button{width:48px;padding:0;font-size:24px}
+.lay{position:absolute;left:12px;top:10px;display:flex;gap:8px}
+.lay button[aria-pressed=true]{background:var(--navy);color:#fff}
+#scale{white-space:nowrap;position:absolute;left:12px;bottom:10px;font-size:13px;font-weight:600;border:2px solid var(--ink);border-top:0;padding:0 4px;text-align:center;pointer-events:none;background:#ffffffa0}
+footer{background:var(--panel);padding:10px 12px 12px;box-shadow:0 -1px 6px #0003}
+.read{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:76px}
+.read small{display:block;color:var(--mut);font-size:14px}
+.big{font-size:30px;font-weight:800;line-height:1.1}
+.sub{font-size:14px}
+#arrow{display:inline-block;width:24px;height:24px;vertical-align:-3px}
+.act{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+#find{background:var(--me);color:#fff}
+#msg{font-size:14px;margin-top:8px}#msg:empty{display:none}
+#sheet{position:fixed;inset:0;background:#fff;display:none;flex-direction:column;z-index:5}
+#sheet.on{display:flex}
+#sheet>div{overflow:auto;padding:12px;flex:1}
+#sheet header b{flex:1;font-size:18px}
+h2{font-size:18px;margin:18px 0 6px}h2:first-child{margin-top:0}
+.row{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.row .go{flex:1;text-align:left;background:none;padding:4px}
+.row .go span{display:block;font-weight:400;font-size:14px;color:var(--mut)}
+p{margin:6px 0;max-width:65ch}
+#name{width:100%;min-height:48px;border:2px solid var(--mut);border-radius:10px;padding:0 12px;margin-bottom:8px}
+@media(orientation:landscape) and (max-height:500px){body{flex-direction:row;flex-wrap:wrap}header{width:100%;padding:4px 12px}#map{height:calc(100% - 56px)}footer{width:310px;height:calc(100% - 56px);overflow:auto}}
+</style></head><body>
+<header><select id="lake" aria-label="Lake"><option value="waconia">Lake Waconia</option><option value="odowd">O'Dowd Lake</option></select><button id="info">About</button></header>
+<div id="map"><canvas id="cv" aria-label="Lake depth map"></canvas>
+<div class="lay"><button id="steep" aria-pressed="true">Drop-offs</button><button id="spots" aria-pressed="true">Structure</button></div>
+<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="fit" aria-label="Show whole lake" style="font-size:15px">All</button></div>
+<div id="scale"></div></div>
+<footer><div class="read"><div><small>Under you</small><div class="big" id="dep">&ndash;</div><div class="sub" id="dsub">Press Find me</div></div>
+<div><small id="tname">Target</small><div class="big" id="tdist">&ndash;</div><div class="sub" id="tsub">Tap the map to set one</div></div></div>
+<div class="act"><button id="find">Find me</button><button id="save">Save spot</button><button id="list">Spots</button></div><div id="msg" role="status"></div></footer>
+<section id="sheet"><header><b id="stitle"></b><button id="close">Close</button></header><div id="sbody"></div></section>
+<script>{
+const DATA={"waconia":{"x0":430000,"y0":4980000,"s":4,"c":[[0,[1456,2827,16,-30,22,-20,37,-24,18,-23,11,-23,10,-37,14,-27,14,-18,28,-31,46,-41,5,-21,10,-12,49,-51,21,-12,10,-14,13,-8,24,-30,7,-3,18,7,2,-5,-5,-10,55,-27,43,-12,42,-3,56,-1,79,11,181,-3,39,7,41,14,16,9,12,12,14,24,11,37,-19,48,-4,24,5,27,20,50,18,38,11,42,13,20,21,9,15,14,15,39,29,42,10,22,3,21,-4,32,-11,5,-3,5,15,4,2,6,-34,117,-43,84,-34,47,-36,41,-20,19,-39,29,-57,30,-36,14,-42,8,-44,-5,-67,2,-63,-9,-97,9,-36,-12,-25,3,-20,-8,-58,-4,-10,-10,-14,-28,7,-27,0,-46,5,-19,-6,-2,-3,-6,4,-5,19,-10,11,-5,6,1,31,44,10,-1,5,-6,0,-23,-9,-12,-10,-4,-11,-19,-5,3,-6,-12,-11,-9,-13,-5,12,-5,-7,-8,-51,-41,-17,-10,-11,-3,-8,2,-4,10,-8,30,1,53,-7,26,-10,14,-34,22,-42,9,-42,-4,-12,4,-17,-2,-16,-5,-37,-22,-21,-21,-23,-51,-1,-39,-11,-36,-4,-32,1,-62,14,-55,11,-21]],[5,[1715,2692,53,-18,46,-8,5,-4,1,-6,-19,-24,-1,-10,4,-7,10,-4,6,-8,-7,-13,-28,-12,-11,-25,-6,-2,-25,25,-8,0,-10,-5,-14,-22,1,-18,17,-16,50,-29,20,-15,43,-54,30,-20,29,-8,41,0,19,4,41,32,1,7,-10,10,7,3,24,-4,28,-16,43,-8,43,-25,24,-4,40,13,26,-1,31,-9,18,0,32,9,24,15,17,-7,14,7,20,38,-5,24,-20,15,-10,3,-13,-4,1,5,23,18,21,33,44,133,10,52,11,21,34,32,14,26,-5,38,-14,40,-34,36,-5,18,2,23,-3,15,-19,24,10,13,6,26,0,50,-8,38,-32,65,-42,34,-56,31,-28,12,-19,-1,-48,13,-115,-7,-36,-17,-19,-5,-37,15,-26,4,-25,-4,-20,-19,-7,-15,-6,-50,-23,-35,10,-27,-3,-18,-12,-19,-30,-32,-45,-26,-33,-34,-15,-9,-11,-2,-34,24,-11,25,-11,12,-7,18,-6,30,-17,28,-32,21,-33,14,-18,-1,-71,-29,-8,-14,-3,-16,4,-33,24,-31,6,-18,-3,-10,-12,-10,-9,-2,-26,3,-8,-11,-13,-87,5,-20,25,-40,8,-3,25,6,-6,-36,1,-6,13,-9,9,-1,20,3,67,28,10,1,-4,-61,-7,-31,-16,-30,3,-29,10,-24,13,-1,7,5,5,10,7,34,24,15,38,-18]],[10,[1752,2771,15,-8,12,-15,16,-52,9,-5,48,-10,3,-12,-9,-21,24,-1,-1,-12,-24,-55,-9,-13,-33,-20,-5,-10,6,-23,29,-22,36,-21,27,-9,62,-9,19,11,65,-22,65,-4,20,-6,26,-14,35,6,47,-9,27,-1,34,12,11,10,10,21,-18,22,2,9,15,23,16,9,14,20,21,34,33,67,11,32,2,67,10,30,20,24,26,9,7,8,1,19,-7,44,-20,28,-32,27,-1,8,9,24,-2,12,-15,23,-4,-11,-28,-9,-10,-2,-8,7,1,9,10,6,32,10,19,28,3,12,-1,33,-5,19,-32,80,-12,12,-17,9,-47,14,-16,9,-10,9,-6,18,-7,4,-33,-2,-32,12,-30,7,-38,-4,-23,5,-44,-2,-29,-16,-10,-13,5,-37,-2,-8,-27,-33,-5,-18,5,-36,7,-12,7,-5,35,-6,43,-18,10,-13,4,-24,-25,-29,-32,-19,-102,6,-30,12,-22,5,-2,5,18,28,24,56,41,43,35,53,-5,44,-8,21,-11,2,-25,-4,-9,-3,-13,-11,-24,-55,-1,-17,11,-22,-26,-12,4,-21,-14,-31,-9,-9,-11,-54,-23,-48,-1,-60,-2,-11,-12,-17,2,-50,-15,-27,-3,-11,-1,-54,10,-28,-6,-9,-17,2,-8,9,-19,44,-2,31,-5,7,-57,32,-7,10,0,10,1,10,6,6,12,4,34,-4,17,6,6,25,8,14,41,61,2,31,-3,10,-11,5,-15,-5,-20,-27,-16,-42,-11,-8,-13,0,-19,5,-24,17,-19,65,-24,23,-10,23,-16,18,-14,11,-32,12,-13,1,-42,-11,-5,-8,2,-18,14,-29,-1,-32,-4,-14,-14,-19,-34,-11,-13,-20,3,-17,25,-31,6,-20,12,-7,22,-1,9,-8,4,-13,10,-7,36,11,25,19,22,23,7,-13,23,-19,21,-53,18,-22,27,-18]],[0,[1966,3105,-6,-16,-9,-11,-6,-30,5,-20,11,-18,13,-4,56,0,50,15,27,19,-2,9,-7,6,-18,10,-52,1,-28,7,-13,8,-21,24]],[15,[2037,3119,36,-20,28,-21,14,-30,0,-20,-28,-36,-38,-14,-38,-1,-59,6,-37,14,-13,-2,-31,-21,-8,-13,-1,-19,12,-42,-1,-9,-5,-5,-22,-7,3,-6,7,-3,33,-5,2,-5,-29,-29,-24,-36,-7,-34,1,-16,9,-26,14,-20,20,-18,14,-21,24,-67,23,-35,9,-8,15,-5,18,4,5,10,-1,13,-15,40,-2,46,5,18,10,9,13,1,29,-13,18,-26,8,-19,6,-70,4,-16,10,-5,28,-12,73,0,78,-16,45,3,21,6,6,7,21,54,40,62,23,47,7,74,16,27,25,18,2,8,-22,45,0,23,4,19,-4,7,-30,18,2,21,10,17,0,18,-51,-14,-10,2,-9,14,4,13,26,14,30,8,2,7,4,37,-3,30,-25,72,-10,13,-19,12,-32,7,-34,15,-18,20,-1,8,-8,4,-36,-7,-55,19,-57,5,-41,-2,-15,-6,-14,-20,0,-22,14,-16,4,-14,-2,-5,-17,-3,-14,3,-6,-3,0,-31,6,-14,11,-10]],[20,[2315,3174,-22,2,-14,17,-20,10,-16,1,-15,-10,-25,-3,-21,-9,-6,-7,-25,-14,-7,-33,3,-7,-2,-11,-19,-40,-6,-39,-22,-38,-11,-10,-19,-7,-65,-12,-17,-6,-5,-6,-12,-21,-6,-34,-12,-24,4,-15,-15,-44,-9,-55,1,-69,4,-11,9,-11,12,6,7,13,11,8,12,1,36,-8,14,1,11,5,21,23,22,6,7,-3,7,-23,25,-15,40,-12,57,-13,8,-6,32,-45,14,-5,15,3,20,16,45,48,21,31,1,76,5,23,18,49,-4,32,-9,11,-20,12,-24,25,-11,4,-33,-2,-19,13,-1,9,10,16,23,14,33,29,48,16,4,12,-1,34,-7,35,-13,27,-23,16,-19,21,-25,3]],[25,[2288,3139,-31,11,-16,-3,-12,-10,-7,-16,-8,-72,8,-28,10,-5,26,7,15,15,28,17,24,27,1,22,-3,9,-13,14,-22,12]],[5,[2396,2995,-4,-8,2,-2,8,6,1,11,-7,-7]],[25,[2072,2794,24,-3,8,-7,34,-31,41,-52,10,-4,32,-2,25,9,11,13,14,30,3,29,-5,20,-18,37,12,14,21,-7,18,-13,4,11,-33,70,-14,53,-21,19,-11,5,-30,3,-9,-4,-29,-40,-21,-21,-14,-6,-65,2,-28,-17,-19,-24,-6,-18,-11,-16,-3,-15,5,-11,21,-19,54,-5]],[15,[2090,2703,-11,7,-4,-2,10,-12,14,1,3,5,-12,1]],[30,[2080,2833,32,-28,24,-13,49,-20,35,-9,11,5,5,8,6,20,-8,40,2,11,5,9,17,15,6,12,-7,31,-19,28,-8,5,-16,5,-20,-4,-43,-44,-13,-7,-43,-6,-23,-9,-2,-25,10,-24]],[35,[2206,2901,-27,-20,-7,-9,0,-12,3,-8,20,-21,7,-21,4,-2,6,12,0,34,14,16,5,18,-10,16,-7,1,-8,-4]],[5,[1998,2635,-6,6,-10,-1,-1,-4,15,-6,6,2,-4,3]],[10,[2006,2651,-29,-2,-3,-3,0,-11,8,-11,10,-6,6,-17,6,-38,5,-1,9,32,3,33,-3,10,-12,14]],[5,[2046,2376,20,3,5,4,2,12,-22,12,-16,0,-12,-15,1,-9,22,-7]],[10,[2042,2384,18,3,3,5,-19,7,-10,0,-3,-8,6,-7,5,0]],[5,[1999,3089,-15,11,-9,17,-4,1,-21,-19,-34,-80,6,-13,29,-13,73,-3,35,9,28,12,9,5,14,15,1,13,-14,20,-37,15,-24,-3,-22,4,-15,9]],[15,[1648,2987,-12,15,-8,30,-27,36,-13,7,-14,-1,-4,-5,1,-35,-22,-125,0,-19,5,-3,23,-1,11,-15,30,11,14,19,19,8,29,-5,10,-8,11,-16,14,-8,5,2,9,22,-3,7,-7,10,-24,16,-9,20,-21,25,-17,13]],[20,[1618,2942,-11,10,-5,0,-6,-18,1,-4,41,-9,1,6,-3,7,-18,8]],[5,[1778,2813,27,-9,5,-31,5,-5,2,38,-10,20,4,22,-3,10,-8,2,-18,-13,-13,-3,-30,8,-17,-5,4,-10,18,-4,34,-20]]]},"odowd":{"x0":440000,"y0":4980000,"s":2,"c":[[0,[9330,12653,20,-18,10,-27,5,-39,30,-61,28,-4,21,10,28,25,44,12,17,2,22,-13,18,3,45,30,-49,-49,-31,5,-23,-15,-19,-23,-63,-36,-7,-9,0,-16,20,-6,10,6,9,13,14,0,16,11,29,31,55,8,53,-6,-2,-12,5,-8,29,-22,-5,-18,-6,-11,-10,-6,-6,-19,2,-39,10,-18,18,-2,15,4,14,14,9,29,24,-4,30,-36,6,2,9,15,22,13,38,-12,25,5,15,13,6,51,26,25,18,75,-10,12,-38,27,-33,9,-33,24,-22,63,0,27,-4,2,-16,-11,-29,5,12,27,6,8,15,-1,37,55,-12,13,-33,-11,-13,16,25,14,-14,31,21,28,-7,33,-39,12,-49,0,8,43,-1,25,-7,4,-17,-1,-49,-24,-6,-8,-6,-33,-16,-12,-20,-6,-52,19,-21,-21,-30,-6,-19,7,12,22,-40,16,-15,18,-10,22,14,31,12,5,122,-10,0,-11,10,-10,16,1,22,12,44,40,37,15,24,-7,10,3,-3,11,-56,34,-20,10,-26,4,-17,12,-26,2,-40,-10,-28,39,-52,12,-32,29,-30,55,-25,19,-25,41,-33,18,-27,-3,38,-75,53,-33,5,-23,-4,-21,-56,-14,-33,30,-33,-17,-19,-32,-40,-9,-49,13,-1,-20,26,5,13,-3,-7,-24,3,-14,18,-8,22,0,10,9,6,-19,18,-16,22,-5,15,19,22,6,21,-2,48,-44,11,-77,-12,-29,-51,-28,-11,-31,2,-16,20,-38,14,-8,40,-4,14,-11,-19,4,-45,-6,-65,23,-10,17,-29,17,-5,20,4,21,-3,14,-12,15,-24,50,1,17,7,11,-6,19,-12,7,-17,0,-12,-17,15,-20,-6,-16,5,-28,-3,-9,3,-7,13,-10,0,-14,-16,-39,0,-14,13,-22,28,-30,70,-63,19,-25,41,-39]],[5,[9333,13251,-2,17,-16,15,-16,7,-6,-7,4,-15,14,-13,15,-6,7,2]],[0,[9403,12760,-10,-21,15,-49,13,0,15,11,22,4,16,-7,15,2,24,10,15,11,-39,11,16,18,11,5,29,-8,26,-1,-14,32,-13,8,-41,-4,-36,-18,-28,-23,-10,-2,-26,21]],[0,[9624,12699,4,8,-12,15,-11,4,-15,-5,4,-12,30,-10]],[0,[9745,12647,-26,2,-36,-6,-12,-25,-12,1,2,-31,10,-12,33,16,8,-4,13,14,20,45]],[0,[9661,12858,6,39,-3,8,-40,6,-12,-12,-6,-28,2,-13,53,0]],[0,[9727,12389,25,4,-3,21,-11,20,-7,-3,3,-24,-7,-18]],[5,[9837,12403,10,30,34,52,12,32,-4,18,-3,11,-13,10,-35,16,-31,23,-16,31,-3,23,-9,9,-8,1,-26,-17,-15,-43,-12,-9,-45,-19,-26,15,-44,-43,-16,-23,-17,-6,-26,6,-12,-6,-27,-32,-23,-10,-12,-13,5,-6,16,5,34,37,12,7,35,4,102,-9,9,-4,6,-11,-3,-14,-16,-8,2,-37,-14,-38,9,-19,14,-1,30,22,12,25,5,26,8,7,9,0,13,-23,8,-31,-9,-11,-7,0,8,-6,64,16,15,13]],[10,[9826,12439,33,57,7,31,-12,20,-49,35,-15,30,-14,14,-13,1,-10,-9,-7,-20,-39,-25,-23,-10,-33,-1,-11,-5,-29,-39,8,-5,66,-4,15,-14,4,-25,12,-6,8,2,14,32,8,7,19,-1,18,-28,1,-29,-9,-43,9,-9,21,11,6,8,-2,3,17,22]],[5,[9373,12613,5,-39,8,-23,16,-33,20,-6,71,38,30,9,49,-4,74,40,5,19,39,43,1,15,21,2,14,-15,27,9,2,6,-21,1,-2,5,6,48,7,7,19,-3,10,6,23,32,-1,7,-30,-12,-32,11,-7,-3,-1,-19,-6,-2,-6,6,-3,18,4,16,5,4,32,3,5,8,-7,28,3,18,11,17,-3,16,-27,10,-25,1,-29,-11,-4,-10,4,-22,-7,-5,-86,-3,-18,9,-9,32,-16,6,-62,-19,-27,0,-62,57,-11,-7,-39,-58,-6,-16,9,-28,26,-13,14,-12,15,-17,6,-19,15,-6,31,3,28,18,35,13,24,0,23,-13,9,-14,4,-18,-31,-4,-23,5,18,-19,1,-12,-60,-22,-20,2,-57,-16,-7,4,-10,40,0,17,7,22,-24,8,-35,-7,-32,18,-37,-2,-18,32,-22,24,-18,52,-18,0,-19,-48,0,-18,8,-13,43,-44,52,-12,9,-20,14,-11,17,-4,0,-9,-26,-6,78,-71,7,-17]],[10,[9388,12619,0,-48,13,-37,11,-13,27,7,25,17,32,12,36,7,40,-4,65,38,8,18,33,38,7,23,26,7,8,6,-3,44,-17,33,-14,62,-32,11,-88,-8,-30,32,-16,2,-47,-7,-21,4,-25,17,-12,18,-21,8,-8,-3,-11,-14,-8,-36,28,-49,26,-31,8,-1,63,19,41,5,27,-11,27,-34,30,-8,13,-10,17,-22,1,-14,-13,-13,-22,1,-27,14,-13,14,-14,0,-63,-25,-24,-1,-40,-20,-18,-2,-13,4,-19,19,-5,47,-19,14,-78,17,15,-30,45,-28,4,-8,-20,-7,1,-9,25,-26,32,-15,7,-24]],[10,[9432,12587,-2,17,-8,-9,-8,2,1,-12,17,2]],[15,[9449,12591,-4,-15,9,-17,81,12,47,-1,45,26,29,42,16,31,2,38,-18,88,-12,10,-16,5,-14,-2,-7,-14,3,-27,47,-43,5,-17,-5,-28,-13,-8,-28,3,-46,33,-66,-22,-29,-33,-26,-61]],[20,[9515,12618,6,-13,11,-8,36,-11,17,1,45,25,17,24,7,23,-62,3,-33,14,-19,0,-15,-11,-9,-26,-1,-21]],[5,[9305,13106,13,-21,30,-21,63,-24,102,-3,13,6,5,14,-10,28,-48,23,-24,6,-66,12,-56,0,-17,-6,-5,-14]]]}};
+const META={waconia:{n:'Lake Waconia',yr:1959,dow:'10005900'},odowd:{n:"O'Dowd Lake",yr:1971,dow:'70009500'}};
+const $=i=>document.getElementById(i);
+// WGS84 lat/lon -> UTM zone 15N metres
+function utm(lat,lon){const a=6378137,f=1/298.257223563,k=.9996,r=Math.PI/180,e=f*(2-f),q=e/(1-e),p=lat*r,l=(lon+93)*r,s=Math.sin(p),c=Math.cos(p),N=a/Math.sqrt(1-e*s*s),T=(s/c)**2,C=q*c*c,A=l*c;
+const M=a*((1-e/4-3*e*e/64-5*e**3/256)*p-(3*e/8+3*e*e/32+45*e**3/1024)*Math.sin(2*p)+(15*e*e/256+45*e**3/1024)*Math.sin(4*p)-35*e**3/3072*Math.sin(6*p));
+return[500000+k*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*q)*A**5/120),k*(M+N*s/c*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*q)*A**6/720))]}
+const L={};
+function inside(r,x,y){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+const area=r=>{let s=0;for(let i=0,j=r.length-1;i<r.length;j=i++)s+=r[j][0]*r[i][1]-r[i][0]*r[j][1];return Math.abs(s/2)};
+function build(id){if(L[id])return L[id];
+ const D=DATA[id],rings=D.c.map(([d,v])=>{let x=0,y=0;const p=[];for(let i=0;i<v.length;i+=2){x+=v[i];y+=v[i+1];p.push([D.x0+x*D.s,D.y0-y*D.s])}return{d,p,a:area(p)}}).sort((a,b)=>b.a-a.a);
+ let x0=1e9,y0=1e9,x1=0,y1=0;for(const q of rings[0].p){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+ const g=id==='waconia'?10:5;x0-=3*g;y0-=3*g;const w=Math.ceil((x1-x0)/g)+3,h=Math.ceil((y1-y0)/g)+3,n=w*h;
+ // lake mask by scanline over the shore and island rings
+ const mask=new Uint8Array(n),sh=rings.filter(r=>!r.d);
+ for(let j=0;j<h;j++){const y=y0+(j+.5)*g,X=[];for(const r of sh)for(let i=0,k=r.p.length-1;i<r.p.length;k=i++){const a=r.p[i],b=r.p[k];if((a[1]>y)!==(b[1]>y))X.push((b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])}
+  X.sort((a,b)=>a-b);for(let k=0;k+1<X.length;k+=2)for(let i=Math.max(0,Math.ceil((X[k]-x0)/g-.5));i<w&&x0+(i+.5)*g<X[k+1];i++)mask[j*w+i]=1}
+ // pin cells crossed by a contour to its depth, then relax everything between
+ const z=new Float32Array(n),fix=new Uint8Array(n);
+ for(let i=0;i<n;i++)if(!mask[i])fix[i]=1;
+ for(const r of rings)for(let i=0,k=r.p.length-1;i<r.p.length;k=i++){const a=r.p[k],b=r.p[i],m=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/g*4)||1;for(let t=0;t<=m;t++){const c=Math.floor((a[0]+(b[0]-a[0])*t/m-x0)/g)+w*Math.floor((a[1]+(b[1]-a[1])*t/m-y0)/g);if(mask[c]||!r.d){z[c]=r.d;fix[c]=1}}}
+ const Q=new Int32Array(n);let qh=0,qt=0;const seen=fix.slice();for(let i=0;i<n;i++)if(fix[i]&&mask[i])Q[qt++]=i;
+ while(qh<qt){const c=Q[qh++];for(const o of[1,-1,w,-w]){const m=c+o;if(m>=0&&m<n&&!seen[m]){seen[m]=1;z[m]=z[c];Q[qt++]=m}}}
+ for(let it=0;it<260;it++){for(let j=1;j<h-1;j++)for(let c=j*w+1,e=c+w-2;c<e;c++)if(!fix[c])z[c]+=1.88*((z[c-1]+z[c+1]+z[c-w]+z[c+w])/4-z[c])}
+ // slope over about 30 m, feet of depth per 100 ft
+ const sl=new Float32Array(n),R=id==='waconia'?2:3,vals=[];
+ for(let j=R;j<h-R;j++)for(let i=R;i<w-R;i++){const c=j*w+i;if(!mask[c])continue;const a=c-R,b=c+R,u=c+R*w,v=c-R*w;const dx=mask[a]&&mask[b]?(z[b]-z[a])/(2*R):mask[b]?(z[b]-z[c])/R:mask[a]?(z[c]-z[a])/R:0,dy=mask[u]&&mask[v]?(z[u]-z[v])/(2*R):mask[u]?(z[u]-z[c])/R:mask[v]?(z[c]-z[v])/R:0;sl[c]=Math.hypot(dx,dy)/(g*3.2808)*100;if(z[c]>3)vals.push(sl[c])}
+ vals.sort((a,b)=>a-b);const cut=vals[Math.floor(vals.length*.86)],top=vals[Math.floor(vals.length*.985)];
+ const K={id,rings,x0,y0,g,w,h,z,mask,sl,cut,top,x1,y1,spots:[]};
+ const at=(x,y)=>{const c=Math.floor((x-x0)/g)+w*Math.floor((y-y0)/g);return x>=x0&&y>=y0&&x<x0+w*g&&y<y0+h*g&&mask[c]?z[c]:null};K.at=at;
+ K.slope=(x,y)=>{const c=Math.floor((x-x0)/g)+w*Math.floor((y-y0)/g);return sl[c]||0};
+ // humps and holes: small closed contours; points: contour bends that push out into deeper water
+ const cen=r=>{let x=0,y=0;for(const q of r.p){x+=q[0];y+=q[1]}return[x/r.p.length,y/r.p.length]},small=id==='waconia'?260000:70000,S=K.spots;
+ for(const r of rings)if(r.d&&r.a<small&&r.a>700){
+  let par=null;for(const q of rings)if(q!==r&&q.a>r.a&&inside(q.p,r.p[0][0],r.p[0][1])&&(!par||q.a<par.a))par=q;
+  const kids=rings.some(q=>q!==r&&q.a<r.a&&q.d>r.d&&inside(r.p,q.p[0][0],q.p[0][1]));
+  if(!par||kids)continue;
+  // a contour enclosed by one of the same or greater depth rises; by a shallower one, it is a hole
+  const island=rings.some(q=>!q.d&&q.a<r.a&&inside(r.p,q.p[0][0],q.p[0][1]));if(island)continue;
+  const up=par.d>=r.d;let c=cen(r);if(!inside(r.p,c[0],c[1]))c=r.p[0];S.push({k:up?'Hump':'Hole',d:r.d,x:c[0],y:c[1],s:0})}
+ for(let i=S.length;i--;)if(S[i].k==='Hump'&&S.some(o=>o!==S[i]&&o.k==='Hump'&&o.d<S[i].d&&Math.hypot(o.x-S[i].x,o.y-S[i].y)<150))S.splice(i,1);
+ const RR=id==='waconia'?110:60,cand=[],maxd=Math.max(...rings.map(r=>r.d));
+ for(const r of rings)if(r.d&&r.d<maxd&&r.a>=small/4){let acc=0;for(let i=0,k=r.p.length-1;i<r.p.length;k=i++){const a=r.p[k],b=r.p[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);while(acc<len){const x=a[0]+(b[0]-a[0])*acc/len,y=a[1]+(b[1]-a[1])*acc/len;let s=0,t=0,m=0;
+   for(let v=-RR;v<=RR;v+=g)for(let u=-RR;u<=RR;u+=g)if(u*u+v*v<=RR*RR){const e=at(x+u,y+v);t++;if(e===null||e<r.d-.05)s++;else if(e>m)m=e}
+   if(s/t<.33&&m>r.d+1.5)cand.push({k:'Point',d:r.d,x,y,s:(.33-s/t)*4+K.slope(x,y)/top});acc+=g*2}acc-=len}}
+ cand.sort((a,b)=>b.s-a.s);let np=0;for(const c of cand){if(np>=10)break;if(S.every(o=>Math.hypot(o.x-c.x,o.y-c.y)>RR*(o.k==='Point'?2.2:1.2))){S.push(c);np++}}
+ // raster picture
+ const im=document.createElement('canvas');im.width=w;im.height=h;const st=document.createElement('canvas');st.width=w;st.height=h;
+ const A=im.getContext('2d'),B=st.getContext('2d'),ia=A.createImageData(w,h),ib=B.createImageData(w,h),ramp=[[226,243,240],[178,221,229],[120,187,214],[70,145,190],[38,103,158],[22,68,122]];
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const c=j*w+i,o=((h-1-j)*w+i)*4;let v=z[c];const t=Math.min(1,v/maxd)*(ramp.length-1),q=Math.min(ramp.length-2,Math.floor(t));for(let e=0;e<3;e++)ia.data[o+e]=ramp[q][e]+(ramp[q+1][e]-ramp[q][e])*(t-q);ia.data[o+3]=255;
+  if(mask[c]&&sl[c]>cut){ib.data[o]=255;ib.data[o+1]=112;ib.data[o+2]=20;ib.data[o+3]=70+150*Math.min(1,(sl[c]-cut)/(top-cut))}}
+ A.putImageData(ia,0,0);B.putImageData(ib,0,0);K.im=im;K.st=st;
+ K.shore=new Path2D;for(const r of sh){r.p.forEach((q,i)=>K.shore[i?'lineTo':'moveTo'](q[0]-x0,y1-q[1]));K.shore.closePath()}
+ for(const r of rings){r.path=new Path2D;r.p.forEach((q,i)=>r.path[i?'lineTo':'moveTo'](q[0]-x0,y1-q[1]));r.path.closePath()}
+ return L[id]=K}
+
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return null}};
+let K,me=null,target=null,follow=false,watch=null,lock=null,tmr=null,saved=store('lake-structure-spots')||[],show={steep:true,spots:true},V={x:0,y:0,s:1};
+const cv=$('cv'),cx=cv.getContext('2d');let W=1,H=1,raf=0;
+const draw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})};
+const X=x=>(x-V.x)*V.s+W/2,Y=y=>H/2-(y-V.y)*V.s;
+function fit(){V.x=(K.x0+K.x1)/2;V.y=(K.y0+K.y1)/2;V.s=Math.min(W/(K.x1-K.x0+120),(H-136)/(K.y1-K.y0));draw()}
+function tag(t,x,y,bg,fg){cx.font='700 13px system-ui,Roboto,sans-serif';const w=cx.measureText(t).width+10;cx.fillStyle=bg;cx.beginPath();cx.roundRect(x-w/2,y-10,w,20,5);cx.fill();cx.fillStyle=fg;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(t,x,y+.5)}
+function paint(){const r=devicePixelRatio||1;cx.setTransform(r,0,0,r,0,0);cx.fillStyle='#e9e4d4';cx.fillRect(0,0,W,H);
+ const {g,w,h}=K,top=K.y0+h*g;cx.save();cx.translate(X(K.x0),Y(K.y1));cx.scale(V.s,V.s);cx.save();cx.clip(K.shore,'evenodd');cx.imageSmoothingEnabled=true;
+ cx.drawImage(K.im,0,K.y1-top,w*g,h*g);if(show.steep)cx.drawImage(K.st,0,K.y1-top,w*g,h*g);cx.restore();
+ for(const q of K.rings){cx.lineWidth=(q.d?(q.d%10?1:1.7):2.5)/V.s;cx.strokeStyle=q.d?'#0c2433b0':'#0c2433';cx.stroke(q.path)}cx.restore();
+ // depth labels, spaced on screen
+ const used=[];cx.font='700 12px system-ui,Roboto,sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+ for(const q of K.rings)if(q.d)for(let i=2;i<q.p.length;i+=3){const x=X(q.p[i][0]),y=Y(q.p[i][1]);if(x<10||y<10||x>W-10||y>H-10||used.some(u=>Math.hypot(u[0]-x,u[1]-y)<74))continue;used.push([x,y]);cx.lineWidth=4;cx.strokeStyle='#ffffffe0';cx.strokeText(q.d,x,y);cx.fillStyle='#0c2433';cx.fillText(q.d,x,y)}
+ if(show.spots)for(const s of K.spots){const x=X(s.x),y=Y(s.y);if(x<-40||y<-40||x>W+40||y>H+40)continue;cx.beginPath();cx.arc(x,y,6,0,7);cx.fillStyle='#ffd21f';cx.fill();cx.lineWidth=2;cx.strokeStyle='#0c2433';cx.stroke();if(V.s>.13*(K.id==='odowd'?2:1)||target&&target.ref===s)tag(s.k,x,y-19,'#ffd21f','#0c2433')}
+ for(const s of saved)if(s.lake===K.id){const x=X(s.x),y=Y(s.y);cx.beginPath();cx.moveTo(x,y);cx.lineTo(x-8,y-18);cx.lineTo(x+8,y-18);cx.closePath();cx.fillStyle='#0c2433';cx.fill();tag(s.n.slice(0,18),x,y-27,'#0c2433','#fff')}
+ if(target){const x=X(target.x),y=Y(target.y);if(me){cx.setLineDash([8,6]);cx.lineWidth=3;cx.strokeStyle='#e0116a';cx.beginPath();cx.moveTo(X(me.x),Y(me.y));cx.lineTo(x,y);cx.stroke();cx.setLineDash([])}
+  for(const[c,l]of[['#fff',6],['#e0116a',3]]){cx.strokeStyle=c;cx.lineWidth=l;cx.beginPath();cx.arc(x,y,11,0,7);cx.moveTo(x-17,y);cx.lineTo(x-6,y);cx.moveTo(x+6,y);cx.lineTo(x+17,y);cx.moveTo(x,y-17);cx.lineTo(x,y-6);cx.moveTo(x,y+6);cx.lineTo(x,y+17);cx.stroke()}}
+ if(me){const x=X(me.x),y=Y(me.y);cx.beginPath();cx.arc(x,y,Math.max(0,me.acc*V.s),0,7);cx.fillStyle='#e0116a26';cx.fill();cx.lineWidth=1;cx.strokeStyle='#e0116a';cx.stroke();cx.beginPath();cx.arc(x,y,9,0,7);cx.fillStyle=me.old?'#777':'#e0116a';cx.fill();cx.lineWidth=3;cx.strokeStyle='#fff';cx.stroke()}
+ let ft=20;for(const f of[50,100,200,500,1000,2000,5280])if(f/3.2808*V.s<120)ft=f;$('scale').style.width=ft/3.2808*V.s+'px';$('scale').textContent=ft===5280?'1 mi':ft+' ft'}
+const DIR=['N','NE','E','SE','S','SW','W','NW'],far=m=>{const y=m*1.09361;return y<1000?Math.round(y)+' yd':(m/1609.34).toFixed(m<16000?1:0)+' mi'};
+// grid convergence is under one degree at these lakes, so grid bearing is close enough to true
+function depthText(x,y){const d=K.at(x,y);if(d===null)return null;const s=K.slope(x,y);return{t:'~'+Math.round(d)+' ft',s:s>=K.cut?'On a drop-off':s<.15&&d>2?'Flat on the map':''}}
+function read(){if(me){const d=depthText(me.x,me.y),a='GPS \u00b1'+Math.round(me.acc*3.2808)+' ft';if(d){$('dep').textContent=d.t;$('dsub').textContent=(d.s?d.s+'. ':'')+a}else{const m=Math.min(...K.rings[0].p.map(q=>Math.hypot(q[0]-me.x,q[1]-me.y)));$('dep').textContent='Off lake';$('dsub').textContent=far(m)+' from shore. '+a}if(me.old)$('dsub').textContent='GPS signal lost, last known position'}
+ if(target){const d=depthText(target.x,target.y),t=d?d.t+(d.s?', '+d.s.toLowerCase():''):'On land';$('tname').textContent=target.n;
+  if(me){const dx=target.x-me.x,dy=target.y-me.y,b=(Math.atan2(dx,dy)*180/Math.PI+360)%360;$('tdist').innerHTML='<svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l8 21-8-5-8 5z" fill="#e0116a" transform="rotate('+b+' 12 12)"/></svg> ';$('tdist').append(far(Math.hypot(dx,dy)));$('tsub').textContent=DIR[Math.round(b/45)%8]+' of you. '+t}
+  else{$('tdist').textContent=d?d.t:'On land';$('tsub').textContent=d&&d.s||''}}
+ else{$('tname').textContent='Target';$('tdist').textContent='\u2013';$('tsub').textContent='Tap the map to set one'}draw()}
+function setLake(id){K=build(id);$('lake').value=id;store('lake-structure-lake',id);target=null;fit();read()}
+function sz(){const b=cv.getBoundingClientRect(),r=devicePixelRatio||1;W=b.width;H=b.height;cv.width=W*r;cv.height=H*r;draw()}
+const say=t=>$('msg').textContent=t;
+async function awake(){try{if(navigator.wakeLock&&document.visibilityState==='visible')lock=await navigator.wakeLock.request('screen')}catch(e){}}
+function got(p){const c=p.coords,[x,y]=utm(c.latitude,c.longitude),first=!me;me={x,y,acc:c.accuracy||0,lat:c.latitude,lon:c.longitude};clearTimeout(tmr);tmr=setTimeout(()=>{if(me){me.old=true;read()}},30000);say('');
+ if(first){const near=Object.keys(DATA).map(i=>{const k=build(i);return[i,Math.hypot((k.x0+k.x1)/2-x,(k.y0+k.y1)/2-y)]}).sort((a,b)=>a[1]-b[1])[0];if(near[1]<6000&&near[0]!==K.id)setLake(near[0]);
+  if(x>K.x0-500&&x<K.x1+500&&y>K.y0-500&&y<K.y1+500)V.s=Math.max(V.s,.35);else{follow=false;say('You are not at this lake, so the map stays on the lake.')}}
+ if(follow){V.x=x;V.y=y}$('find').textContent=follow?'Following':'Find me';read()}
+function bad(e){say(e.code===1?'Location is blocked. Allow it for this site in Chrome: tap the icon left of the address, then Permissions.':'No GPS fix yet. It helps to be outside with a clear view of the sky.')}
+$('find').onclick=()=>{if(!navigator.geolocation||!isSecureContext)return say('GPS needs the app opened from an https web address, not from a file on the phone.');follow=true;if(me){V.x=me.x;V.y=me.y;V.s=Math.max(V.s,.35);$('find').textContent='Following';draw()}if(watch===null){say('Looking for GPS\u2026');watch=navigator.geolocation.watchPosition(got,bad,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});awake()}};
+document.addEventListener('visibilitychange',()=>{if(watch!==null)awake()});
+const unfollow=()=>{if(follow){follow=false;$('find').textContent='Find me'}};
+// touch: drag, pinch, tap
+const P=new Map;let moved=0,pinch=0;
+const zoom=(f,px=W/2,py=H/2)=>{const wx=V.x+(px-W/2)/V.s,wy=V.y-(py-H/2)/V.s;V.s=Math.min(4,Math.max(.02,V.s*f));if(!follow){V.x=wx-(px-W/2)/V.s;V.y=wy+(py-H/2)/V.s}draw()};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!P.size)moved=0;P.set(e.pointerId,[e.offsetX,e.offsetY]);pinch=0};
+cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.offsetX,e.offsetY];moved+=Math.hypot(n[0]-o[0],n[1]-o[1]);P.set(e.pointerId,n);
+ if(P.size===1){if(moved>8){unfollow();V.x-=(n[0]-o[0])/V.s;V.y+=(n[1]-o[1])/V.s;draw()}}else{moved=99;const[a,b]=[...P.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(d/pinch,(a[0]+b[0])/2,(a[1]+b[1])/2);pinch=d}};
+cv.onpointerup=e=>{P.delete(e.pointerId);pinch=0;if(moved>8||P.size)return;const px=e.offsetX,py=e.offsetY;let best=null,bd=26;for(const s of[...(show.spots?K.spots:[]),...saved.filter(s=>s.lake===K.id)]){const d=Math.hypot(X(s.x)-px,Y(s.y)-py);if(d<bd){bd=d;best=s}}
+ target=best?{x:best.x,y:best.y,n:label(best),ref:best}:{x:V.x+(px-W/2)/V.s,y:V.y-(py-H/2)/V.s,n:'Target'};read()};
+cv.onpointercancel=e=>{P.delete(e.pointerId);pinch=0};cv.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2,e.offsetX,e.offsetY)};
+const label=s=>s.n||s.k+', '+s.d+' ft line';
+$('zin').onclick=()=>zoom(1.5);$('zout').onclick=()=>zoom(1/1.5);$('fit').onclick=()=>{unfollow();fit()};
+for(const k of['steep','spots'])$(k).onclick=()=>{show[k]=!show[k];$(k).setAttribute('aria-pressed',show[k]);draw()};
+$('lake').onchange=e=>{unfollow();say('');setLake(e.target.value)};
+const el=(t,p={},...c)=>{const n=Object.assign(document.createElement(t),p);n.append(...c);return n};
+const sheet=(t,...c)=>{$('stitle').textContent=t;$('sbody').replaceChildren(...c);$('sheet').classList.add('on');$('close').focus()},shut=()=>$('sheet').classList.remove('on');
+$('close').onclick=shut;
+$('save').onclick=()=>{const at=me&&K.at(me.x,me.y)!==null?me:null;if(!at&&!target)return say('Tap the map first, or press Find me while you are on the lake.');
+ const i=el('input',{id:'name',maxLength:40,value:'',placeholder:'Name, such as Crappie tree'}),put=(p)=>{const s={n:i.value.trim()||'Spot '+(saved.length+1),x:p.x,y:p.y,lake:K.id};saved.push(s);const ok=store('lake-structure-spots',saved);shut();target={x:s.x,y:s.y,n:s.n,ref:s};read();say(ok?'Saved '+s.n+' on this phone.':'This browser would not store the spot, so it will be gone when you close the app.')};
+ const b=[];if(at)b.push(el('button',{textContent:'Save where I am',onclick:()=>put(at)}));if(target)b.push(el('button',{textContent:'Save the target',onclick:()=>put(target)}));sheet('Save a spot',i,el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},...b));i.focus()};
+function list(){const from=me?s=>Math.hypot(s.x-me.x,s.y-me.y):null,row=(s,del)=>{const d=depthText(s.x,s.y),g=el('button',{className:'go',onclick:()=>{target={x:s.x,y:s.y,n:label(s),ref:s};unfollow();V.x=s.x;V.y=s.y;V.s=Math.max(V.s,.3);shut();read()}},label(s),el('span',{},[from&&far(from(s))+' away',d&&d.t].filter(Boolean).join(', ')));return el('div',{className:'row'},g,...(del?[el('button',{textContent:'Delete',onclick:e=>{if(e.target.dataset.a){saved=saved.filter(q=>q!==s);store('lake-structure-spots',saved);if(target&&target.ref===s)target=null;read();list()}else{e.target.dataset.a=1;e.target.textContent='Sure?'}}})]:[]))};
+ const srt=a=>from?[...a].sort((p,q)=>from(p)-from(q)):a,mine=srt(saved.filter(s=>s.lake===K.id));
+ sheet(META[K.id].n,el('h2',{textContent:'Your spots'}),...(mine.length?mine.map(s=>row(s,true)):[el('p',{textContent:'None saved yet.'})]),el('h2',{textContent:'Structure from the map'}),...srt(K.spots).map(s=>row(s)))}
+$('list').onclick=list;
+$('info').onclick=()=>sheet('About this map',...[['h2','How old the depths are'],['p','Lake Waconia was sounded in 1959 and O\'Dowd Lake in 1971. Contours are 5 feet apart. Depth between the lines is estimated, and today\'s water level may differ. Confirm with sonar.'],['h2','What the marks mean'],['p','Orange is the steepest bottom in this lake, darker where it is steeper. Yellow dots are points, humps and holes picked out from the contour shapes. They are places to check, not known fish.'],['p','Pink is you. The pale circle around it is how far off your GPS could be.'],['h2','Not for safety'],['p','Do not use this to steer around rocks or shallows, and it says nothing about ice thickness.'],['h2','Your spots'],['p','Saved spots stay on this phone only. Clearing Chrome\'s site data deletes them.'],['h2','Source'],['p','Minnesota DNR, Lake Bathymetric Contours, simplified to within about 30 feet. This app is not made or endorsed by the DNR.']].map(([t,c])=>el(t,{textContent:c})));
+addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
+const l0=store('lake-structure-lake');K=build(DATA[l0]?l0:'waconia');sz();setLake(K.id);const ro=new ResizeObserver(sz);ro.observe($('map'));
+if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
+window._t={utm,build,get K(){return K},get V(){return V},get target(){return target},get saved(){return saved}};
+}</script></body></html>
